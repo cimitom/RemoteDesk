@@ -1,0 +1,60 @@
+{
+  "name": "remotedesk-desktop",
+  "productName": "远程桌面电脑端",
+  "version": "1.0.0",
+  "description": "远程桌面电脑端：状态、配对、设备、文件互传、设置与日志",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "node scripts/prepare-resources.js && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.remotedesk.desktop",
+    "productName": "远程桌面电脑端",
+    "artifactName": "RemoteDesk-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": "nsis",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "远程桌面电脑端",
+      "language": "2052",
+      "perMachine": true,
+      "include": "build/installer.nsh",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    },
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": ".",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "npmRebuild": false
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ssh2": "^1.17.0"
+  }
+}

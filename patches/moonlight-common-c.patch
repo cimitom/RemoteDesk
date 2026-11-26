@@ -1,0 +1,61 @@
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+index 2b5182e..59a7ca1 100644
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -1724,6 +1724,36 @@ bool isControlDataInTransit(void) {
+     return ret;
+ }
+ 
++// Ask an Apollo host (with the iPhone remote patch) to resize / rotate its virtual display and
++// re-encode at width x height without tearing the session down (control packet 0x3003).
++int LiSendDisplayResize(uint16_t width, uint16_t height) {
++    uint8_t payload[4] = {
++        (uint8_t)(width & 0xFF), (uint8_t)(width >> 8),
++        (uint8_t)(height & 0xFF), (uint8_t)(height >> 8),
++    };
++
++    if (!IS_SUNSHINE()) {
++        return LI_ERR_UNSUPPORTED;
++    }
++
++    return sendMessageAndForget(0x3003, sizeof(payload), payload,
++                                CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
++// Ask an Apollo host (with the iPhone remote patch) to type UTF-8 text into the focused window by
++// pasting it (clipboard + Ctrl+V). Unlike LiSendUtf8TextEvent this works in apps that ignore
++// synthesized Unicode key events and is not affected by the host's input method (control packet 0x3004).
++int LiSendPasteText(const char* utf8, unsigned int length) {
++    if (!IS_SUNSHINE()) {
++        return LI_ERR_UNSUPPORTED;
++    }
++    if (length == 0 || length > 4000) {
++        return -1;
++    }
++    return sendMessageAndForget(0x3004, (short)length, utf8,
++                                CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
+ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance) {
+     bool ret = false;
+ 
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 22bee46..88e4c58 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -569,6 +569,15 @@ const char* LiGetStageName(int stage);
+ // This function may only be called between LiStartConnection() and LiStopConnection().
+ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance);
+ 
++// iPhone remote extension: asks an Apollo host to switch its virtual display to width x height
++// mid-stream (rotating it when needed). The new size arrives with the next IDR frame.
++// Returns 0 on success, LI_ERR_UNSUPPORTED for non-Sunshine hosts.
++int LiSendDisplayResize(uint16_t width, uint16_t height);
++
++// iPhone remote extension: types the UTF-8 text into the host's focused window by pasting it.
++// At most 4000 bytes per call. Returns 0 on success.
++int LiSendPasteText(const char* utf8, unsigned int length);
++
+ // This function queues a relative mouse move event to be sent to the remote server.
+ int LiSendMouseMoveEvent(short deltaX, short deltaY);
+ 

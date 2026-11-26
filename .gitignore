@@ -1,0 +1,16 @@
+node_modules/
+desktop/dist/
+# 打包时才放进来的二进制文件（见 README“自己编译”）
+desktop/resources/apollo/Apollo-Setup.exe
+desktop/resources/apollo/overlay/
+desktop/resources/relay/*.exe
+desktop/resources/server/
+*.ipa
+*.zip
+*.tar.gz
+# 不能公开的东西
+*.key
+*.p12
+*.mobileprovision
+relay.json
+frpc*.toml

@@ -1,0 +1,5 @@
+# 补丁要一个字节都不变（里面有 CRLF 的文件和二进制内容），Linux / Mac 脚本固定用 LF
+*.patch -text
+*.sh text eol=lf
+*.ps1 -text
+*.nsh -text

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>远程桌面电脑端</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="aurora"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+
+  <div class="titlebar">
+    <img class="logo" src="../../assets/icon.png" alt="">
+    <span class="app-name">远程桌面电脑端</span>
+    <span class="title-status" id="titleStatus"></span>
+  </div>
+
+  <nav class="sidebar">
+    <button class="nav active" data-page="overview"><span class="ico">◉</span>总览</button>
+    <button class="nav" data-page="relay"><span class="ico">🛰</span>外网中转<span class="badge warn" id="relayBadge" hidden>!</span></button>
+    <button class="nav" data-page="devices"><span class="ico">⌨</span>设备与配对<span class="badge" id="pairBadge" hidden>1</span></button>
+    <button class="nav" data-page="files"><span class="ico">⇅</span>文件互传</button>
+    <button class="nav" data-page="settings"><span class="ico">⚙</span>设置</button>
+    <button class="nav" data-page="logs"><span class="ico">☰</span>日志</button>
+    <div class="sidebar-foot">
+      <button class="link" id="openWeb">打开风哥远程管理网页</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- 总览 -->
+    <section class="page active" id="page-overview">
+      <header class="page-head">
+        <h1>总览</h1>
+        <p>手机能不能连、正在怎么连、今天发生了什么，一目了然（每 2 秒刷新）。</p>
+      </header>
+
+      <div class="card login-card" id="loginCard" hidden>
+        <h3>登录风哥远程管理账号</h3>
+        <p>配对、设备管理和“断开手机”需要用风哥远程管理网页的用户名和密码登录一次，之后会加密保存在这台电脑上。</p>
+        <div class="row">
+          <input id="loginUser" placeholder="用户名" autocomplete="username">
+          <input id="loginPass" type="password" placeholder="密码" autocomplete="current-password">
+          <button class="btn primary" id="btnLogin">登录</button>
+          <button class="link" id="btnReset">忘记密码？重设</button>
+        </div>
+        <div class="hint" id="loginHint"></div>
+      </div>
+
+      <div class="card setup-card" id="setupCard" hidden>
+        <div class="setup-head">
+          <h3>快速开始</h3>
+          <button class="link" id="btnSetupHide">以后再说</button>
+        </div>
+        <div class="setup-steps">
+          <div class="step" id="stepLogin">
+            <span class="step-no">1</span>
+            <div class="step-main"><div class="step-title">设置管理账号</div><div class="step-sub">配对手机、管理设备都要用到，设置一次即可。</div></div>
+            <button class="btn small primary" data-go="login">去设置</button>
+          </div>
+          <div class="step" id="stepRelay">
+            <span class="step-no">2</span>
+            <div class="step-main"><div class="step-title">外网中转（可选）</div><div class="step-sub">只在家用 Wi-Fi 可以跳过；在外面用手机流量连接需要你自己的服务器。</div></div>
+            <button class="btn small primary" data-go="relay">去设置</button>
+          </div>
+          <div class="step" id="stepPhone">
+            <span class="step-no">3</span>
+            <div class="step-main"><div class="step-title">添加手机</div><div class="step-sub">手机 App 扫一下二维码，自动添加这台电脑并完成配对。</div></div>
+            <button class="btn small primary" data-go="devices">显示二维码</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ov-layout">
+        <div class="hero2 card" id="hero">
+        <canvas id="heroCanvas"></canvas>
+        <div class="hero2-text">
+          <div class="state-pill" id="statePill"><span class="dot"></span><span id="statePillText">读取中</span></div>
+          <div class="hero-title" id="heroTitle">正在读取状态…</div>
+          <div class="hero-sub" id="heroSub"></div>
+          <div class="hero-meta" id="heroMeta"></div>
+          <div class="hero-actions">
+            <button class="btn danger" id="btnEndSession" hidden>断开手机</button>
+          </div>
+        </div>
+      </div>
+
+        <div class="card ov-card timeline-card">
+          <div class="ov-head"><span class="ov-ico">🕒</span>今日动态</div>
+          <div class="timeline" id="timeline"></div>
+        </div>
+        <div class="card ov-card">
+          <div class="ov-head"><span class="ov-ico">🛰</span>连接通道<span class="ov-tag" id="tagChannels"></span></div>
+          <div class="kv"><span>局域网（在家）</span><b id="kvLan">—</b><i class="dot" id="dotLan"></i></div>
+          <div class="kv"><span>外网（中转服务器）</span><b id="kvRelay">—</b><i class="dot" id="dotRelay"></i></div>
+          <div class="kv"><span>中转出口网卡</span><b id="kvVia">—</b></div>
+          <div class="kv"><span>远程服务</span><b id="kvService">—</b><i class="dot" id="dotService"></i></div>
+          <div class="ov-actions">
+            <button class="btn small" id="btnRestartService">重启服务</button>
+            <button class="btn small" id="btnRestartRelay">重启中转</button>
+          </div>
+        </div>
+        <div class="card ov-card">
+          <div class="ov-head"><span class="ov-ico">📱</span>本次远程<span class="ov-tag" id="tagSession"></span></div>
+          <div class="kv"><span>手机</span><b id="kvPhone">—</b></div>
+          <div class="kv"><span>线路</span><b id="kvRoute">—</b></div>
+          <div class="kv"><span>已连接</span><b id="kvDuration">—</b></div>
+          <div class="kv"><span>手机画面</span><b id="kvRes">—</b></div>
+          <div class="kv"><span>编码 / 码率</span><b id="kvCodec">—</b></div>
+        </div>
+        <div class="card ov-card">
+          <div class="ov-head"><span class="ov-ico">🖥</span>这台电脑</div>
+          <div class="kv"><span>电脑名称</span><b id="kvPcName">—</b></div>
+          <div class="kv"><span>显卡</span><b id="kvGpu">—</b></div>
+          <div class="kv"><span>显示器同步手机画面</span><b id="kvMirror">—</b></div>
+          <div class="kv"><span>断开后恢复屏幕</span><b id="kvGrace">—</b></div>
+          <div class="kv"><span>已配对手机</span><b id="kvPaired">—</b></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 外网中转 -->
+    <section class="page" id="page-relay">
+      <header class="page-head">
+        <h1>外网中转</h1>
+        <p>手机在外面（4G/5G、别人家的 Wi-Fi）时，通过你自己的服务器连回这台电脑。只在家里用可以不设置。</p>
+      </header>
+
+      <div class="card relay-status" id="relayStatusCard">
+        <div class="rs-main">
+          <div class="state-pill" id="relayPill"><span class="dot"></span><span id="relayPillText">读取中</span></div>
+          <div class="rs-title" id="relayTitle">—</div>
+          <div class="rs-sub" id="relaySub"></div>
+        </div>
+        <div class="rs-actions">
+          <button class="btn small" id="btnRelayRestart" hidden>重启中转</button>
+          <button class="btn small danger" id="btnRelayDisable" hidden>停用</button>
+        </div>
+      </div>
+
+      <div class="card relay-form oneclick">
+        <h3>一键配置服务器 <span class="tag-rec">推荐</span></h3>
+        <p class="relay-lead">准备一台 Linux 云服务器（Ubuntu / Debian / CentOS 等，最低配置就够），填上它的公网 IP 和 SSH 登录信息，点一下就自动装好、自动连上，不用敲命令。</p>
+        <div class="oc-grid">
+          <label>服务器公网 IP<input id="ocHost" placeholder="例如 123.45.67.89" spellcheck="false"></label>
+          <label>SSH 端口<input id="ocPort" value="22" inputmode="numeric"></label>
+          <label>用户名<input id="ocUser" value="root" spellcheck="false"></label>
+          <label><span id="ocPassLabel">密码</span><input id="ocPass" type="password" placeholder="服务器的登录密码"></label>
+        </div>
+        <div class="oc-key">
+          <button class="link" id="btnOcKey">用私钥文件登录</button>
+          <span class="oc-keyfile" id="ocKeyFile" hidden></span>
+          <button class="link" id="btnOcKeyClear" hidden>改回密码登录</button>
+          <span class="oc-safe">密码只用这一次，不会保存</span>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btnOcGo">一键配置</button>
+          <span class="hint" id="ocHint"></span>
+        </div>
+        <pre class="oc-log" id="ocLog" hidden></pre>
+        <div class="oc-ports" id="ocPorts" hidden>
+          <div class="oc-ports-title">到云服务器控制台（阿里云、腾讯云等）的“安全组 / 防火墙”添加入方向规则，来源 0.0.0.0/0：</div>
+          <div class="oc-port-row"><b>TCP</b><code id="ocTcp"></code><button class="btn small" data-copy="ocTcp">复制</button></div>
+          <div class="oc-port-row"><b>UDP</b><code id="ocUdp"></code><button class="btn small" data-copy="ocUdp">复制</button></div>
+          <div class="row"><button class="btn small" id="btnOcRecheck">放行好了，重新检查</button></div>
+        </div>
+      </div>
+
+      <div class="card relay-form">
+        <h3 id="relayFormTitle">方式二：粘贴服务器连接码</h3>
+        <ol class="relay-howto">
+          <li>自己登录服务器，运行发布包里的 <code>bash remotedesk-server.sh install</code>（详见《部署说明》）。</li>
+          <li>按脚本的提示，在云服务器控制台的“安全组”里放行它列出的端口。</li>
+          <li>把脚本最后显示的“服务器连接码”（RD1: 开头的一整行）粘贴到下面。</li>
+        </ol>
+        <textarea id="relayCode" rows="3" placeholder="粘贴服务器连接码，例如 RD1:eyJ2IjoxLCJzIjoi……" spellcheck="false"></textarea>
+        <div class="hint" id="relayCodeHint"></div>
+        <button class="link" id="btnRelayManual">没有连接码？手动填写服务器信息</button>
+        <div class="relay-manual" id="relayManual" hidden>
+          <input id="relayServer" placeholder="服务器公网 IP 或域名">
+          <input id="relayPort" placeholder="端口（默认 31641）" inputmode="numeric">
+          <input id="relayToken" type="password" placeholder="口令">
+        </div>
+        <div class="relay-opts">
+          <div class="set-row">
+            <div>
+              <div class="set-title">这是第几台电脑</div>
+              <div class="set-sub">一台服务器可以给多台电脑用，每台选不同的编号。选好后手机外网地址是：<b id="relayAddrPreview">—</b></div>
+            </div>
+            <select id="relayGroup"></select>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btnRelaySave">保存并连接</button>
+          <span class="hint" id="relaySaveHint"></span>
+        </div>
+      </div>
+
+      <div class="card relay-form">
+        <h3>连接选项 <span class="relay-lead-inline">两种方式都用这里的设置，一般不用改</span></h3>
+        <div class="relay-opts">
+          <div class="set-row">
+            <div>
+              <div class="set-title">连接方式</div>
+              <div class="set-sub">QUIC 走 UDP，画面更流畅（推荐）；所在网络封了 UDP 时改用 TCP。</div>
+            </div>
+            <div class="seg" id="segProto"><button data-v="quic" class="on">QUIC</button><button data-v="tcp">TCP</button></div>
+          </div>
+          <div class="set-row">
+            <div>
+              <div class="set-title">绕过本机代理直连服务器</div>
+              <div class="set-sub">这台电脑开着 Clash 之类的全局代理（TUN 模式）时打开，只让远程桌面这一路直连，其他程序照旧走代理。没装代理不用开。</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="swDirect"><span></span></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设备与配对 -->
+    <section class="page" id="page-devices">
+      <header class="page-head">
+        <h1>设备与配对</h1>
+        <p>手机上点“配对这台电脑”后会显示 4 位配对码，在这里输入，配对成功后手机会自动开始连接。</p>
+      </header>
+
+      <div class="card qr-card">
+        <div class="qr-box" id="qrBox">
+          <div class="qr-placeholder" id="qrPlaceholder">📱</div>
+          <img id="qrImg" alt="添加手机的二维码" hidden>
+        </div>
+        <div class="qr-body">
+          <h3>扫码添加手机（推荐）</h3>
+          <p>点下面的按钮显示二维码，用 iPhone 自带的<b>相机</b>或 App 里的<b>“扫码添加电脑”</b>扫一下：手机会自动添加这台电脑并完成配对，不用输入地址和配对码。</p>
+          <div class="qr-meta" id="qrMeta"></div>
+          <div class="row">
+            <button class="btn primary" id="btnQr">显示二维码</button>
+            <span class="hint" id="qrHint"></span>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="section">或者：手机上手动配对</h2>
+      <div class="card pair-card" id="pairCard">
+        <div class="pair-left">
+          <div class="pair-icon">🔐</div>
+        </div>
+        <div class="pair-body">
+          <h3 id="pairTitle">配对新手机</h3>
+          <p id="pairSub">在手机 App 里点这台电脑的“配对这台电脑”，手机上会显示 4 位配对码。</p>
+          <div class="pin-row">
+            <div class="pin-boxes" id="pinBoxes" title="输入手机上显示的 4 位配对码">
+              <span class="pin"></span><span class="pin"></span><span class="pin"></span><span class="pin"></span>
+              <input id="pinInput" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="配对码">
+            </div>
+            <input id="pairName" class="pair-name" placeholder="给这台手机起个名字（可不填）">
+            <button class="btn primary" id="btnPair">配对</button>
+          </div>
+          <div class="hint" id="pairHint"></div>
+        </div>
+      </div>
+
+      <h2 class="section">已配对的设备</h2>
+      <div id="deviceList" class="device-list"></div>
+    </section>
+
+    <!-- 文件互传 -->
+    <section class="page" id="page-files">
+      <header class="page-head">
+        <h1>文件互传</h1>
+        <p>手机发来的文件在桌面“来自手机”文件夹；把文件拖到下面，手机上点“从电脑接收文件”就能下载。</p>
+      </header>
+
+      <div class="drop card" id="drop">
+        <div class="drop-icon">⇪</div>
+        <div class="drop-title">把文件拖到这里，传给手机</div>
+        <div class="drop-sub">或者 <button class="link" id="btnPick">选择文件…</button></div>
+      </div>
+
+      <div class="grid2">
+        <div class="card file-card">
+          <div class="file-head">
+            <h3>来自手机</h3>
+            <button class="btn small" data-open="from">打开文件夹</button>
+          </div>
+          <div class="file-list" id="listFrom"></div>
+        </div>
+        <div class="card file-card">
+          <div class="file-head">
+            <h3>传给手机</h3>
+            <button class="btn small" data-open="to">打开文件夹</button>
+          </div>
+          <div class="file-list" id="listTo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="page" id="page-settings">
+      <header class="page-head">
+        <h1>设置</h1>
+        <p>修改后立即生效，下次手机连接时按新设置执行。</p>
+      </header>
+
+      <div class="card settings">
+        <div class="set-row">
+          <div>
+            <div class="set-title">电脑名称</div>
+            <div class="set-sub">手机上看到的这台电脑的名字。修改后远程服务会重启几秒，手机上下拉刷新或重新打开 App 即可看到新名字。</div>
+          </div>
+          <div class="row">
+            <input id="pcName" maxlength="40" placeholder="例如：书房电脑">
+            <button class="btn" id="btnPcName">保存</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-title">手机断开后，电脑多久恢复原来的屏幕</div>
+            <div class="set-sub">这一项<b>不影响连接</b>：只要电脑开着、有网络，手机任何时候都能连上。它只决定手机<b>意外</b>断开（切到后台、网络中断）后，电脑保持手机画面多久——这段时间内回来 1～2 秒就能接着用，过了时间电脑就恢复原来的屏幕，下次连接重新打开（约 2 秒）。在手机上主动点“断开”会立即恢复。</div>
+          </div>
+          <div class="seg" id="segGrace">
+            <button data-v="0">立即恢复</button>
+            <button data-v="60">1 分钟</button>
+            <button data-v="180">3 分钟</button>
+            <button data-v="600">10 分钟</button>
+            <button data-v="1800">30 分钟</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-title">电脑显示器同步显示手机画面</div>
+            <div class="set-sub">远程时带鱼屏 / 笔记本屏显示和手机一样的画面，两边都能操作；关掉后电脑显示器保持原来的内容。</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="swMirror"><span></span></label>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-title">外网中转开机自动运行</div>
+            <div class="set-sub">在外面用手机流量连接需要它（先在“外网中转”页设置服务器）；修改时会弹出管理员确认。</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="swRelay"><span></span></label>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-title">登录 Windows 时启动本程序</div>
+            <div class="set-sub">启动后只在右下角托盘显示，有手机请求配对或发来文件时会提醒。</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="swLogin"><span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 日志 -->
+    <section class="page" id="page-logs">
+      <header class="page-head row-head">
+        <div>
+          <h1>日志</h1>
+          <p>出问题时看这里，或者一键导出发给维护的人。</p>
+        </div>
+        <div class="head-actions">
+          <div class="seg" id="segLog">
+            <button data-v="apollo" class="on">电脑服务</button>
+            <button data-v="phone">手机</button>
+            <button data-v="relay">外网中转</button>
+          </div>
+          <button class="btn" id="btnRefreshLog">刷新</button>
+          <button class="btn primary" id="btnExport">导出日志</button>
+        </div>
+      </header>
+      <pre class="card log" id="logView"></pre>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="hero.js"></script>
+  <script src="app.js"></script>
+  <script src="setup.js"></script>
+</body>
+</html>
