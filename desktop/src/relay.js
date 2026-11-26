@@ -130,8 +130,18 @@ async function status() {
 // 手机在外面连这台电脑用的地址（中转服务器 + 这台电脑的端口组）
 function phoneAddress(apolloPort) {
   const cfg = publicConfig();
-  if (!cfg) return '';
+  if (!cfg) {
+    // 旧版中转：服务器地址从它的运行记录里读（“转发器已启动 …：127.0.0.1:端口 → 服务器:端口”）
+    const server = legacyActive() ? legacyServer() : '';
+    return server ? `${server}:${apolloPort || BASE_PORT}` : '';
+  }
   return `${cfg.server}:${apolloPort || groupBase(cfg.group || 0)}`;
+}
+
+function legacyServer() {
+  const line = ctx.tailFile(logPaths().runner, 400).split('\n').filter((l) => l.includes('转发器已启动')).pop() || '';
+  const m = /→\s*([A-Za-z0-9.-]+):\d+/.exec(line);
+  return m ? m[1] : '';
 }
 
 // 保存配置并启动：一次管理员确认里做完所有需要权限的事
