@@ -25297,7 +25297,7 @@ index 550ea60..e70700f 100644
  
  - (UIViewController*) activeViewController {
 diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
-index 169bb13..3f9a789 100644
+index 169bb13..87945e1 100644
 --- a/Limelight/ViewControllers/MainFrameViewController.m
 +++ b/Limelight/ViewControllers/MainFrameViewController.m
 @@ -8,8 +8,21 @@
@@ -25413,7 +25413,7 @@ index 169bb13..3f9a789 100644
      [self hideLoadingFrame: ^{
          [self showHostSelectionView];
          [[self activeViewController] presentViewController:failedDialog animated:YES completion:nil];
-@@ -94,23 +128,49 @@ static NSMutableSet* hostList;
+@@ -94,23 +128,56 @@ static NSMutableSet* hostList;
  
  - (void)pairFailed:(NSString *)message {
      dispatch_async(dispatch_get_main_queue(), ^{
@@ -25464,6 +25464,13 @@ index 169bb13..3f9a789 100644
 -        [self->_pairAlert dismissViewControllerAnimated:YES completion:nil];
 -        self->_pairAlert = nil;
 -        
++        // 远程桌面：马上标成“已配对”并存下来、刷新卡片。原来要等后台检测再问一次电脑，
++        // 但配对成功后会直接开始远程，检测暂停，回到主页时卡片还停在“未配对”
++        if (self->_selectedHost != nil) {
++            self->_selectedHost.pairState = PairStatePaired;
++            [[[DataManager alloc] init] updateHost:self->_selectedHost];
++            [self updateHosts];
++        }
 +        // 配对页显示“配对成功”后淡出，下面的连接中页面接着往下走（直接连接）
 +        [self->_pairView showSuccessThen:nil];
 +        self->_pairView = nil;
@@ -25472,7 +25479,7 @@ index 169bb13..3f9a789 100644
          [self->_discMan startDiscovery];
          [self alreadyPaired];
      });
-@@ -124,7 +184,7 @@ static NSMutableSet* hostList;
+@@ -124,7 +191,7 @@ static NSMutableSet* hostList;
  
  - (void)enableUpButton {
  #if !TARGET_OS_TV
@@ -25481,7 +25488,7 @@ index 169bb13..3f9a789 100644
  #endif
  }
  
-@@ -133,10 +193,11 @@ static NSMutableSet* hostList;
+@@ -133,10 +200,11 @@ static NSMutableSet* hostList;
          self.title = _selectedHost.name;
      }
      else if ([hostList count] == 0) {
@@ -25495,7 +25502,7 @@ index 169bb13..3f9a789 100644
      }
  }
  
-@@ -159,6 +220,11 @@ static NSMutableSet* hostList;
+@@ -159,6 +227,11 @@ static NSMutableSet* hostList;
                  return;
              }
              
@@ -25507,7 +25514,7 @@ index 169bb13..3f9a789 100644
              [self updateAppsForHost:host];
              [self hideLoadingFrame: nil];
          });
-@@ -180,11 +246,11 @@ static NSMutableSet* hostList;
+@@ -180,11 +253,11 @@ static NSMutableSet* hostList;
                      return;
                  }
                  
@@ -25521,7 +25528,7 @@ index 169bb13..3f9a789 100644
                  [self hideLoadingFrame: ^{
                      [self showHostSelectionView];
                      [[self activeViewController] presentViewController:applistAlert animated:YES completion:nil];
-@@ -203,12 +269,68 @@ static NSMutableSet* hostList;
+@@ -203,12 +276,68 @@ static NSMutableSet* hostList;
                  [self updateAppsForHost:host];
                  [self->_appManager stopRetrieving];
                  [self->_appManager retrieveAssetsFromHost:host];
@@ -25591,7 +25598,7 @@ index 169bb13..3f9a789 100644
  - (void) updateAppEntry:(TemporaryApp*)app forHost:(TemporaryHost*)host {
      DataManager* database = [[DataManager alloc] init];
      NSMutableSet* newHostAppList = [NSMutableSet setWithSet:host.appList];
-@@ -317,11 +439,11 @@ static NSMutableSet* hostList;
+@@ -317,11 +446,11 @@ static NSMutableSet* hostList;
  }
  
  - (void)displayDnsFailedDialog {
@@ -25606,7 +25613,7 @@ index 169bb13..3f9a789 100644
      [[self activeViewController] presentViewController:alert animated:YES completion:nil];
  }
  
-@@ -336,6 +458,27 @@ static NSMutableSet* hostList;
+@@ -336,6 +465,27 @@ static NSMutableSet* hostList;
      }
      
      Log(LOG_D, @"Clicked host: %@", host.name);
@@ -25634,7 +25641,7 @@ index 169bb13..3f9a789 100644
      _selectedHost = host;
      [self updateTitle];
      [self enableUpButton];
-@@ -352,7 +495,10 @@ static NSMutableSet* hostList;
+@@ -352,7 +502,10 @@ static NSMutableSet* hostList;
      // path after coming back from streaming, since we need to fetch serverinfo too
      // so that our active game data is correct.
      if (host.state == StateOnline && host.pairState == PairStatePaired && host.appList.count > 0 && view != nil) {
@@ -25646,7 +25653,7 @@ index 169bb13..3f9a789 100644
          return;
      }
      
-@@ -360,7 +506,7 @@ static NSMutableSet* hostList;
+@@ -360,7 +513,7 @@ static NSMutableSet* hostList;
          dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
              // Wait for the PC's status to be known
              while (host.state == StateUnknown) {
@@ -25655,7 +25662,7 @@ index 169bb13..3f9a789 100644
              }
              
              // Don't bother polling if the server is already offline
-@@ -390,11 +536,11 @@ static NSMutableSet* hostList;
+@@ -390,11 +543,11 @@ static NSMutableSet* hostList;
                          return;
                      }
                      
@@ -25669,7 +25676,7 @@ index 169bb13..3f9a789 100644
                      
                      // Only display an alert if this was the result of a real
                      // user action, not just passively entering the foreground again
-@@ -446,124 +592,375 @@ static NSMutableSet* hostList;
+@@ -446,124 +599,375 @@ static NSMutableSet* hostList;
  }
  
  - (void)hostLongClicked:(TemporaryHost *)host view:(UIView *)view {
@@ -26138,7 +26145,7 @@ index 169bb13..3f9a789 100644
          NSString* hostAddress = [((UITextField*)[[alertController textFields] objectAtIndex:0]).text trim];
          [self showLoadingFrame:^{
              dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-@@ -581,12 +978,12 @@ static NSMutableSet* hostList;
+@@ -581,12 +985,12 @@ static NSMutableSet* hostList;
                          unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443,
                                                                                  ML_PORT_FLAG_TCP_47984 | ML_PORT_FLAG_TCP_47989);
                          if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
@@ -26154,7 +26161,7 @@ index 169bb13..3f9a789 100644
                          dispatch_async(dispatch_get_main_queue(), ^{
                              [self hideLoadingFrame:^{
                                  [[self activeViewController] presentViewController:hostNotFoundAlert animated:YES completion:nil];
-@@ -597,13 +994,26 @@ static NSMutableSet* hostList;
+@@ -597,13 +1001,26 @@ static NSMutableSet* hostList;
              });
          }];
      }]];
@@ -26182,7 +26189,7 @@ index 169bb13..3f9a789 100644
      _streamConfig.httpsPort = app.host.httpsPort;
      _streamConfig.appID = app.id;
      _streamConfig.appName = app.name;
-@@ -632,6 +1042,24 @@ static NSMutableSet* hostList;
+@@ -632,6 +1049,24 @@ static NSMutableSet* hostList;
          _streamConfig.width = 1920;
          _streamConfig.height = 1080;
      }
@@ -26207,7 +26214,7 @@ index 169bb13..3f9a789 100644
  #endif
      
      _streamConfig.bitRate = [streamSettings.bitrate intValue];
-@@ -722,14 +1150,14 @@ static NSMutableSet* hostList;
+@@ -722,14 +1157,14 @@ static NSMutableSet* hostList;
      
      if (currentApp == nil || [app.id isEqualToString:currentApp.id]) {
          if (app.hidden) {
@@ -26224,7 +26231,7 @@ index 169bb13..3f9a789 100644
      }
      
      UIAlertController* alertController = [UIAlertController
-@@ -738,7 +1166,7 @@ static NSMutableSet* hostList;
+@@ -738,7 +1173,7 @@ static NSMutableSet* hostList;
                                            preferredStyle:UIAlertControllerStyleActionSheet];
      
      [alertController addAction:[UIAlertAction
@@ -26233,7 +26240,7 @@ index 169bb13..3f9a789 100644
          if (currentApp != nil) {
              Log(LOG_I, @"Resuming application: %@", currentApp.name);
              [self prepareToStreamApp:currentApp];
-@@ -753,7 +1181,7 @@ static NSMutableSet* hostList;
+@@ -753,7 +1188,7 @@ static NSMutableSet* hostList;
      
      if (currentApp != nil) {
          [alertController addAction:[UIAlertAction actionWithTitle:
@@ -26242,7 +26249,7 @@ index 169bb13..3f9a789 100644
                                          Log(LOG_I, @"Quitting application: %@", currentApp.name);
                                          [self showLoadingFrame: ^{
                                              dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-@@ -783,11 +1211,10 @@ static NSMutableSet* hostList;
+@@ -783,11 +1218,10 @@ static NSMutableSet* hostList;
  
                                                  // If it fails, display an error and stop the current operation
                                                  if (quitResponse.statusCode != 200) {
@@ -26257,7 +26264,7 @@ index 169bb13..3f9a789 100644
                                                      dispatch_async(dispatch_get_main_queue(), ^{
                                                          [self updateAppsForHost:app.host];
                                                          [self hideLoadingFrame: ^{
-@@ -818,7 +1245,7 @@ static NSMutableSet* hostList;
+@@ -818,7 +1252,7 @@ static NSMutableSet* hostList;
      }
  
      if (currentApp == nil || ![app.id isEqualToString:currentApp.id] || app.hidden) {
@@ -26266,7 +26273,7 @@ index 169bb13..3f9a789 100644
                                                              style:app.hidden ? UIAlertActionStyleDefault : UIAlertActionStyleDestructive
                                                            handler:^(UIAlertAction* action) {
              app.hidden = !app.hidden;
-@@ -829,7 +1256,7 @@ static NSMutableSet* hostList;
+@@ -829,7 +1263,7 @@ static NSMutableSet* hostList;
          }]];
      }
      
@@ -26275,7 +26282,7 @@ index 169bb13..3f9a789 100644
  
      // these two lines are required for iPad support of UIAlertSheet
      alertController.popoverPresentationController.sourceView = view;
-@@ -889,16 +1316,26 @@ static NSMutableSet* hostList;
+@@ -889,16 +1323,26 @@ static NSMutableSet* hostList;
  
  - (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(id)sender {
      if ([segue.destinationViewController isKindOfClass:[StreamFrameViewController class]]) {
@@ -26302,7 +26309,7 @@ index 169bb13..3f9a789 100644
      [self enableNavigation];
      [_loadingFrame dismissLoadingFrame:completion];
  }
-@@ -916,25 +1353,79 @@ static NSMutableSet* hostList;
+@@ -916,25 +1360,79 @@ static NSMutableSet* hostList;
      [super viewSafeAreaInsetsDidChange];
      
      [self adjustScrollViewForSafeArea:self.collectionView];
@@ -26388,7 +26395,7 @@ index 169bb13..3f9a789 100644
      
      // Get callbacks associated with the viewController
      [self.revealViewController setDelegate:self];
-@@ -996,8 +1487,12 @@ static NSMutableSet* hostList;
+@@ -996,8 +1494,12 @@ static NSMutableSet* hostList;
      
      [self retrieveSavedHosts];
      _discMan = [[DiscoveryManager alloc] initWithHosts:[hostList allObjects] andCallback:self];
@@ -26402,7 +26409,7 @@ index 169bb13..3f9a789 100644
          [self hostClicked:[hostList anyObject] view:nil];
      }
      else {
-@@ -1038,9 +1533,13 @@ static NSMutableSet* hostList;
+@@ -1038,9 +1540,13 @@ static NSMutableSet* hostList;
          [_discMan resetDiscoveryState];
          [_discMan startDiscovery];
          
@@ -26419,7 +26426,7 @@ index 169bb13..3f9a789 100644
          }
      }
  }
-@@ -1095,6 +1594,51 @@ static NSMutableSet* hostList;
+@@ -1095,6 +1601,51 @@ static NSMutableSet* hostList;
  - (void)viewDidAppear:(BOOL)animated
  {
      [super viewDidAppear:animated];
@@ -26471,7 +26478,7 @@ index 169bb13..3f9a789 100644
      
  #if !TARGET_OS_TV
      [[self revealViewController] setPrimaryViewController:self];
-@@ -1119,11 +1663,24 @@ static NSMutableSet* hostList;
+@@ -1119,11 +1670,24 @@ static NSMutableSet* hostList;
                                               selector: @selector(handleEnterBackground)
                                                   name: UIApplicationWillResignActiveNotification
                                                 object: nil];
@@ -26496,7 +26503,7 @@ index 169bb13..3f9a789 100644
      
      // We can get here on home press while streaming
      // since the stream view segues to us just before
-@@ -1223,17 +1780,18 @@ static NSMutableSet* hostList;
+@@ -1223,17 +1787,18 @@ static NSMutableSet* hostList;
  - (void)updateHosts {
      Log(LOG_I, @"Updating hosts...");
      [[hostScrollView subviews] makeObjectsPerformSelector:@selector(removeFromSuperview)];
@@ -26522,7 +26529,7 @@ index 169bb13..3f9a789 100644
              
              // Start jobs to decode the box art in advance
              for (TemporaryApp* app in comp.appList) {
-@@ -1249,12 +1807,197 @@ static NSMutableSet* hostList;
+@@ -1249,12 +1814,197 @@ static NSMutableSet* hostList;
      
      // Update the title in case we now have a PC
      [self updateTitle];
@@ -26726,7 +26733,7 @@ index 169bb13..3f9a789 100644
  }
  
  - (float) getCompViewX:(UIComputerView*)comp addComp:(UIComputerView*)addComp prevEdge:(float)prevEdge {
-@@ -1339,8 +2082,11 @@ static NSMutableSet* hostList;
+@@ -1339,8 +2089,11 @@ static NSMutableSet* hostList;
          _sortedAppList = visibleAppList;
      }
      
@@ -26739,7 +26746,7 @@ index 169bb13..3f9a789 100644
  }
  
  - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
-@@ -1380,6 +2126,8 @@ static NSMutableSet* hostList;
+@@ -1380,6 +2133,8 @@ static NSMutableSet* hostList;
  }
  
  - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
@@ -26748,7 +26755,7 @@ index 169bb13..3f9a789 100644
      if (_selectedHost != nil && _sortedAppList != nil) {
          return _sortedAppList.count;
      }
-@@ -1409,6 +2157,11 @@ static NSMutableSet* hostList;
+@@ -1409,6 +2164,11 @@ static NSMutableSet* hostList;
  - (BOOL)shouldAutorotate {
      return YES;
  }
