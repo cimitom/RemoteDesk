@@ -21,6 +21,7 @@
 - [它能做什么](#它能做什么)
 - [工作原理](#工作原理)
 - [需要准备什么](#需要准备什么)
+- [下载](#下载)
 - [快速开始](#快速开始)
 - [电脑端界面](#电脑端界面)
 - [端口说明](#端口说明)
@@ -90,13 +91,24 @@
 
 服务器的带宽决定在外面的画质：每台手机同时用大约需要 10～30 Mbps。按流量计费的服务器要注意流量消耗。
 
+## 下载
+
+到 [**Releases**](../../releases/latest) 下载。文件名格式是 `RemoteDesk-版本号-平台-架构-类型`，各版本的改动见 [更新日志](CHANGELOG.md)。
+
+| 文件（以 1.0.1 为例） | 是什么 | 用在哪 |
+|---|---|---|
+| `RemoteDesk-1.0.1-full.zip` | **完整发布包（推荐）**：下面所有文件、源码补丁和《部署说明》 | 下载这一个就够了 |
+| `RemoteDesk-1.0.1-windows-x64-setup.exe` | 电脑端安装包，已包含远程服务 | Windows 10 / 11 64 位 |
+| `RemoteDesk-1.0.1-ios-arm64-unsigned.ipa` | 手机 App，未签名 | iPhone，iOS 15+，要用自己的证书签名 |
+| `RemoteDesk-1.0.1-server-linux.sh` | 中转服务器脚本 | Linux 服务器，x86_64 / ARM64 通用；一般不用单独下载，电脑端“一键配置”会自动上传 |
+
 ## 快速开始
 
-先到 [**Releases**](../../releases/latest) 下载 `RemoteDesk-Release-*.zip` 并解压。详细步骤和截图见 **[部署说明](docs/部署说明.md)**。
+先下载完整发布包 `RemoteDesk-<版本>-full.zip` 并解压。详细步骤和截图见 **[部署说明](docs/部署说明.md)**。
 
 ### 第 1 步：安装电脑端
 
-1. 运行 `2-电脑端\远程桌面电脑端-安装包.exe`。
+1. 运行 `2-电脑端\RemoteDesk-1.0.1-windows-x64-setup.exe`。
    - Windows 提示“已保护你的电脑”时，点“**更多信息 → 仍要运行**”（安装包没有购买代码签名证书）。
 2. 安装时会自动装好远程服务。如果弹出“是否安装此设备软件”（虚拟显示器驱动），点“**安装**”。
 3. 装完会自动打开电脑端，按总览页的“**快速开始**”设置一个管理账号。
@@ -121,7 +133,7 @@
 
 ### 第 3 步：给手机 App 签名并安装
 
-压缩包里的 `RemoteDesk-unsigned.ipa` 是未签名的，要用你自己的证书签名。
+压缩包里的 `RemoteDesk-1.0.1-ios-arm64-unsigned.ipa` 是未签名的，要用你自己的证书签名。
 
 **在 Mac 上**用附带的脚本：
 
@@ -129,7 +141,7 @@
 bash resign-ipa.sh -c 你的证书.p12 -p 你的描述文件.mobileprovision
 ```
 
-- 运行时会问证书密码，不会显示也不会保存。签好后得到 `RemoteDesk-signed.ipa`。
+- 运行时会问证书密码，不会显示也不会保存。签好后得到 `RemoteDesk-1.0.1-ios-arm64-signed.ipa`。
 - 用 Xcode（窗口 → 设备与模拟器，把 ipa 拖进去）、Apple Configurator 或爱思助手装到手机上。
 - 在 Windows 上也可以用爱思助手的“IPA 签名”或 Sideloadly 签名安装。
 - 普通的开发证书加描述文件就能签，手机的 UDID 要在描述文件里。
@@ -216,7 +228,7 @@ IP 填错了，或者安全组没放行 22 端口。
 ```bash
 cd desktop
 npm install
-npm run dist        # 输出 dist/RemoteDesk-Setup-<版本>.exe
+npm run dist        # 输出 dist/RemoteDesk-<版本>-windows-x64-setup.exe
 ```
 
 仓库里不放二进制文件。打包前要准备下面这些，路径可以用环境变量改，见 `desktop/scripts/prepare-resources.js`：

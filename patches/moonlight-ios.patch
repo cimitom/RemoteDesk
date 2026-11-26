@@ -28934,7 +28934,7 @@ index 0dbc0e3..a566164 100644
          return UIApplicationMain(argc, argv, nil, NSStringFromClass([AppDelegate class]));
      }
 diff --git a/Moonlight.xcodeproj/project.pbxproj b/Moonlight.xcodeproj/project.pbxproj
-index e686ec1..6849d68 100644
+index e686ec1..567d5dd 100644
 --- a/Moonlight.xcodeproj/project.pbxproj
 +++ b/Moonlight.xcodeproj/project.pbxproj
 @@ -7,6 +7,35 @@
@@ -29154,3 +29154,39 @@ index e686ec1..6849d68 100644
  				FB290D0719B2C406004C83CF /* Limelight.xcdatamodeld in Sources */,
  				9819CC22254F180F008A7C8E /* AbsoluteTouchHandler.m in Sources */,
  				9819CC14254F107A008A7C8E /* RelativeTouchHandler.m in Sources */,
+@@ -1013,7 +1195,7 @@
+ 					"$(PROJECT_DIR)/libs/SDL2/lib/tvOS-Sim",
+ 					"$(PROJECT_DIR)/libs/FFmpeg/lib/tvOS-Sim",
+ 				);
+-				MARKETING_VERSION = 9.0.2;
++				MARKETING_VERSION = 1.0.1;
+ 				MTL_ENABLE_DEBUG_INFO = YES;
+ 				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+@@ -1069,7 +1251,7 @@
+ 					"$(PROJECT_DIR)/libs/SDL2/lib/tvOS-Sim",
+ 					"$(PROJECT_DIR)/libs/FFmpeg/lib/tvOS-Sim",
+ 				);
+-				MARKETING_VERSION = 9.0.2;
++				MARKETING_VERSION = 1.0.1;
+ 				MTL_ENABLE_DEBUG_INFO = NO;
+ 				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+@@ -1235,7 +1417,7 @@
+ 					"$(PROJECT_DIR)/libs/SDL2/lib/iOS-Sim",
+ 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
+ 				);
+-				MARKETING_VERSION = 9.0.2;
++				MARKETING_VERSION = 1.0.1;
+ 				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+ 				PROVISIONING_PROFILE = "";
+@@ -1285,7 +1467,7 @@
+ 					"$(PROJECT_DIR)/libs/SDL2/lib/iOS-Sim",
+ 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
+ 				);
+-				MARKETING_VERSION = 9.0.2;
++				MARKETING_VERSION = 1.0.1;
+ 				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+ 				PROVISIONING_PROFILE = "";

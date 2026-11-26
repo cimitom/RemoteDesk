@@ -3,14 +3,14 @@
 #  远程桌面 · 手机 App 重签名（在 Mac 上运行，用你自己的苹果开发者证书）
 #
 #  用法：
-#    bash resign-ipa.sh -c 证书.p12 -p 描述文件.mobileprovision [-b 包名] [-i RemoteDesk-unsigned.ipa]
+#    bash resign-ipa.sh -c 证书.p12 -p 描述文件.mobileprovision [-b 包名] [-i RemoteDesk-1.0.1-ios-arm64-unsigned.ipa]
 #  参数：
 #    -c  开发 / 发布证书（.p12），运行时会问证书密码（不会显示、不会保存）
 #    -p  描述文件（.mobileprovision）：开发版或 Ad Hoc 版都可以；手机的 UDID 要在描述文件里
 #    -b  App 的包名（Bundle ID）。描述文件是通配的（*）时可以随便起，比如 com.你的名字.remotedesk；
 #        描述文件写死了包名时不用填，自动用描述文件里的
-#    -i  未签名的安装包，默认是同目录下的 RemoteDesk-unsigned.ipa
-#    -o  输出文件，默认 RemoteDesk-signed.ipa
+#    -i  未签名的安装包，默认是同目录下的 RemoteDesk-<版本>-ios-arm64-unsigned.ipa（有多个时取版本最新的）
+#    -o  输出文件，默认是把文件名里的 unsigned 换成 signed，例如 RemoteDesk-1.0.1-ios-arm64-signed.ipa
 #  签好后：用 Xcode（窗口 → 设备与模拟器，把 ipa 拖进去）、Apple Configurator 或爱思助手装到手机上。
 #  App 不需要任何特殊权限（推送、iCloud 等都不用），普通的开发证书 + 描述文件就能签。
 # =============================================================================================
@@ -28,8 +28,17 @@ while getopts "i:c:p:b:o:h" opt; do
     *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
   esac
 done
-IN="${IN:-$HERE/RemoteDesk-unsigned.ipa}"
-OUT="${OUT:-RemoteDesk-signed.ipa}"
+if [ -z "$IN" ]; then
+  IN=$(ls "$HERE"/RemoteDesk-*-unsigned.ipa "$HERE"/RemoteDesk-unsigned.ipa 2>/dev/null | sort -V | tail -1)
+  IN="${IN:-$HERE/RemoteDesk-unsigned.ipa}"
+fi
+if [ -z "$OUT" ]; then
+  b=$(basename "$IN")
+  case "$b" in
+    *unsigned*) OUT="${b/unsigned/signed}" ;;
+    *) OUT="${b%.ipa}-signed.ipa" ;;
+  esac
+fi
 abs() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
 IN=$(abs "$IN"); OUT=$(abs "$OUT"); [ -z "$CERT" ] || CERT=$(abs "$CERT"); [ -z "$PROF" ] || PROF=$(abs "$PROF")
 die() { echo "错误：$*" >&2; exit 1; }
