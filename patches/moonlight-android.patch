@@ -1,0 +1,769 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index 3a3494f..1ffe7e5 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -95,10 +95,10 @@ android {
+ 
+     buildTypes {
+         debug {
+-            applicationIdSuffix ".noirdebug"
+-            resValue "string", "app_label", "Diana"
+-            resValue "string", "app_label_root", "Diana (Root)"
+-            resValue "string", "app_label_game", "Diana (Game)"
++            applicationIdSuffix ".remotedesk.debug"
++            resValue "string", "app_label", "RemoteDesk (Debug)"
++            resValue "string", "app_label_root", "RemoteDesk (Root Debug)"
++            resValue "string", "app_label_game", "RemoteDesk (Game Debug)"
+ 
+             minifyEnabled true
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+@@ -134,10 +134,10 @@ android {
+             // is to please change the applicationId before you publish.
+             //
+             // TL;DR: Leave the following line alone!
+-            applicationIdSuffix ".noir"
+-            resValue "string", "app_label", "Artemis"
+-            resValue "string", "app_label_root", "Artemis (Root)"
+-            resValue "string", "app_label_game", "Artemis (Game)"
++            applicationIdSuffix ".remotedesk"
++            resValue "string", "app_label", "RemoteDesk"
++            resValue "string", "app_label_root", "RemoteDesk (Root)"
++            resValue "string", "app_label_game", "RemoteDesk (Game)"
+ 
+             minifyEnabled true
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+@@ -182,6 +182,7 @@ dependencies {
+     implementation 'com.google.ai.edge.litert:litert:1.4.0'
+     implementation 'com.google.ai.edge.litert:litert-gpu:1.4.0'
+     implementation 'org.opencv:opencv:4.12.0'
++    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+ 
+     // Unit test dependencies
+     testImplementation 'junit:junit:4.13.2'
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 6fa6177..61b1042 100755
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -8,6 +8,8 @@
+     <uses-permission android:name="android.permission.VIBRATE" />
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
++    <uses-permission android:name="android.permission.CAMERA" />
++    <uses-feature android:name="android.hardware.camera" android:required="false" />
+     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA"/>
+     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA"/>
+     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+@@ -189,6 +191,12 @@
+                 <category android:name="android.intent.category.BROWSABLE" />
+                 <data android:scheme="art" />
+             </intent-filter>
++            <intent-filter>
++                <action android:name="android.intent.action.VIEW" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.BROWSABLE" />
++                <data android:scheme="remotedesk" android:host="add" />
++            </intent-filter>
+         </activity>
+         <activity
+             android:name=".Game"
+diff --git a/app/src/main/java/com/limelight/Game.java b/app/src/main/java/com/limelight/Game.java
+index a707937..46d7f94 100755
+--- a/app/src/main/java/com/limelight/Game.java
++++ b/app/src/main/java/com/limelight/Game.java
+@@ -321,15 +321,73 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
+                 return;
+             }
+             String chunk = commitTextQueue.poll();
+-            if (conn != null) {
+-                conn.sendUtf8Text(chunk);
+-            }
++            sendTextSmart(chunk);
+             if (!commitTextQueue.isEmpty()) {
+                 commitTextHandler.postDelayed(this, 15);
+             }
+         }
+     };
+ 
++    private int lastRemoteDeskResizeW = 0;
++    private int lastRemoteDeskResizeH = 0;
++
++    private final Runnable remoteDeskResizeRunnable = () -> {
++        if (!connected || conn == null || isFinishing()) {
++            return;
++        }
++        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
++        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
++        int screenW = dm.widthPixels;
++        int screenH = dm.heightPixels;
++        if (screenW < 320 || screenH < 320) {
++            return;
++        }
++        // 按用户配置的最高分辨率长边做等比限制，同时保持偶数对齐
++        int maxConfiguredEdge = prefConfig != null ? Math.max(prefConfig.width, prefConfig.height) : 1920;
++        int currentMaxEdge = Math.max(screenW, screenH);
++        int targetW = screenW;
++        int targetH = screenH;
++        if (maxConfiguredEdge >= 640 && currentMaxEdge > maxConfiguredEdge) {
++            float scale = (float) maxConfiguredEdge / (float) currentMaxEdge;
++            targetW = Math.round(screenW * scale);
++            targetH = Math.round(screenH * scale);
++        }
++        targetW = Math.max(320, Math.min(8192, targetW)) & ~1;
++        targetH = Math.max(320, Math.min(8192, targetH)) & ~1;
++        if (targetW == lastRemoteDeskResizeW && targetH == lastRemoteDeskResizeH) {
++            return;
++        }
++        int err = conn.sendDisplayResize(targetW, targetH);
++        if (err == 0) {
++            lastRemoteDeskResizeW = targetW;
++            lastRemoteDeskResizeH = targetH;
++            LimeLog.info("RemoteDesk display resize sent: " + targetW + "x" + targetH);
++        }
++    };
++
++    /**
++     * 中文/多字符输入优先走 RemoteDesk 的 0x3004 粘贴通道，宿主机不支持时自动回退到标准 UTF-8 输入。
++     */
++    private void sendTextSmart(String text) {
++        if (conn == null || text == null || text.isEmpty()) {
++            return;
++        }
++        boolean hasNonAscii = false;
++        for (int i = 0; i < text.length(); i++) {
++            if (text.charAt(i) > 0x7F) {
++                hasNonAscii = true;
++                break;
++            }
++        }
++        if (hasNonAscii || text.length() > 1) {
++            int err = conn.sendPasteText(text);
++            if (err == 0) {
++                return;
++            }
++        }
++        conn.sendUtf8Text(text);
++    }
++
+     private final Runnable backgroundPing = () -> {
+         if (connected) {
+             timerHandler.postDelayed(Game.this.backgroundPing, 20);
+@@ -1191,6 +1249,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
+         // Set requested orientation for possible new screen size
+         setPreferredOrientationForActivity();
+ 
++        // RemoteDesk 扩展：横竖屏切换时通知 Apollo 宿主机流中动态调整虚拟屏分辨率（0x3003）
++        if (connected && conn != null) {
++            commitTextHandler.removeCallbacks(remoteDeskResizeRunnable);
++            commitTextHandler.postDelayed(remoteDeskResizeRunnable, 150);
++        }
++
+         if (virtualController != null) {
+             // Refresh layout of OSC for possible new screen size
+             virtualController.refreshLayout();
+@@ -2218,7 +2282,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
+             return false;
+         }
+ 
+-        conn.sendUtf8Text(event.getCharacters());
++        sendTextSmart(event.getCharacters());
+         return true;
+     }
+ 
+diff --git a/app/src/main/java/com/limelight/nvstream/NvConnection.java b/app/src/main/java/com/limelight/nvstream/NvConnection.java
+index 3137ea3..f766736 100755
+--- a/app/src/main/java/com/limelight/nvstream/NvConnection.java
++++ b/app/src/main/java/com/limelight/nvstream/NvConnection.java
+@@ -622,6 +622,20 @@ public class NvConnection {
+         }
+     }
+ 
++    public int sendDisplayResize(int width, int height) {
++        if (!isMonkey) {
++            return MoonBridge.sendDisplayResize(width, height);
++        }
++        return MoonBridge.LI_ERR_UNSUPPORTED;
++    }
++
++    public int sendPasteText(final String text) {
++        if (!isMonkey && text != null && !text.isEmpty()) {
++            return MoonBridge.sendPasteText(text);
++        }
++        return MoonBridge.LI_ERR_UNSUPPORTED;
++    }
++
+     public static String findExternalAddressForMdns(String stunHostname, int stunPort) {
+         return MoonBridge.findExternalAddressIP4(stunHostname, stunPort);
+     }
+diff --git a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+index 2471de6..4df7057 100755
+--- a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
++++ b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+@@ -395,6 +395,10 @@ public class MoonBridge {
+ 
+     public static native void sendUtf8Text(String text);
+ 
++    public static native int sendDisplayResize(int width, int height);
++
++    public static native int sendPasteText(String text);
++
+     public static native String getStageName(int stage);
+ 
+     public static native String findExternalAddressIP4(String stunHostName, int stunPort);
+diff --git a/app/src/main/java/com/limelight/preferences/AddComputerManually.java b/app/src/main/java/com/limelight/preferences/AddComputerManually.java
+index bb9c995..7a7c0fa 100755
+--- a/app/src/main/java/com/limelight/preferences/AddComputerManually.java
++++ b/app/src/main/java/com/limelight/preferences/AddComputerManually.java
+@@ -17,10 +17,14 @@ import com.limelight.R;
+ import com.limelight.nvstream.http.ComputerDetails;
+ import com.limelight.nvstream.http.NvHTTP;
+ import com.limelight.nvstream.jni.MoonBridge;
++import com.limelight.remotedesk.RemoteDeskAddressPicker;
++import com.limelight.remotedesk.RemoteDeskQrParser;
+ import com.limelight.utils.Dialog;
+ import com.limelight.utils.ServerHelper;
+ import com.limelight.utils.SpinnerDialog;
+ import com.limelight.utils.UiHelper;
++import com.journeyapps.barcodescanner.ScanContract;
++import com.journeyapps.barcodescanner.ScanOptions;
+ 
+ import android.app.AlertDialog;
+ import android.app.Service;
+@@ -38,13 +42,27 @@ import android.view.inputmethod.InputMethodManager;
+ import android.widget.TextView;
+ import android.widget.Toast;
+ 
++import androidx.activity.result.ActivityResultLauncher;
+ import androidx.appcompat.app.AppCompatActivity;
+ 
+ public class AddComputerManually extends AppCompatActivity {
+     private TextView hostText;
+     private ComputerManagerService.ComputerManagerBinder managerBinder;
+     private final LinkedBlockingQueue<String> computersToAdd = new LinkedBlockingQueue<>();
++    private final LinkedBlockingQueue<RemoteDeskQrParser.QrPayload> qrPayloadsToAdd = new LinkedBlockingQueue<>();
+     private Thread addThread;
++    private final ActivityResultLauncher<ScanOptions> qrScanLauncher =
++            registerForActivityResult(new ScanContract(), result -> {
++                if (result.getContents() == null) {
++                    return;
++                }
++                RemoteDeskQrParser.QrPayload payload = RemoteDeskQrParser.parse(result.getContents());
++                if (payload == null) {
++                    Toast.makeText(AddComputerManually.this, "未识别到有效的 RemoteDesk 配对二维码", Toast.LENGTH_LONG).show();
++                    return;
++                }
++                enqueueRemoteDeskQr(payload);
++            });
+     private final ServiceConnection serviceConnection = new ServiceConnection() {
+         public void onServiceConnected(ComponentName className, final IBinder binder) {
+             managerBinder = ((ComputerManagerService.ComputerManagerBinder)binder);
+@@ -221,6 +239,80 @@ public class AddComputerManually extends AppCompatActivity {
+ 
+     }
+ 
++    private void enqueueRemoteDeskQr(RemoteDeskQrParser.QrPayload payload) {
++        if (payload == null) {
++            return;
++        }
++        qrPayloadsToAdd.add(payload);
++        // 唤醒处理线程
++        computersToAdd.add("__REMOTEDESK_QR__");
++    }
++
++    private void doAddRemoteDeskQr(RemoteDeskQrParser.QrPayload payload) throws InterruptedException {
++        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, getResources().getString(R.string.title_add_pc),
++                "正在探测局域网/外网线路并添加电脑...", false);
++
++        boolean success = false;
++        ComputerDetails.AddressTuple chosenAddress = null;
++        try {
++            chosenAddress = RemoteDeskAddressPicker.pickAddress(
++                    this, payload.getCandidateAddresses(), null, null);
++            if (chosenAddress == null) {
++                chosenAddress = payload.lanAddress != null ? payload.lanAddress : payload.wanAddress;
++            }
++
++            if (chosenAddress != null) {
++                ComputerDetails details = new ComputerDetails();
++                if (!payload.name.isEmpty()) {
++                    details.name = payload.name;
++                }
++                if (payload.lanAddress != null) {
++                    details.localAddress = payload.lanAddress;
++                }
++                if (payload.wanAddress != null) {
++                    details.remoteAddress = payload.wanAddress;
++                    details.manualAddress = payload.wanAddress;
++                } else {
++                    details.manualAddress = chosenAddress;
++                }
++                details.activeAddress = chosenAddress;
++                success = managerBinder.addComputerBlocking(details);
++            }
++        } catch (InterruptedException e) {
++            dialog.dismiss();
++            throw e;
++        } catch (Exception e) {
++            e.printStackTrace();
++            success = false;
++        }
++
++        dialog.dismiss();
++
++        if (!success || chosenAddress == null) {
++            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title),
++                    "无法连接到电脑（局域网和外网中转均未响应），请确认电脑端 RemoteDesk 已启动。", false);
++            return;
++        }
++
++        final ComputerDetails.AddressTuple targetAddr = chosenAddress;
++        AddComputerManually.this.runOnUiThread(() -> {
++            Toast.makeText(AddComputerManually.this, getResources().getString(R.string.addpc_success), Toast.LENGTH_LONG).show();
++            if (!isFinishing()) {
++                AddComputerManually.this.finish();
++            }
++
++            if (!payload.pin.isEmpty() && !payload.passphrase.isEmpty()) {
++                Intent intent = new Intent(AddComputerManually.this, PcView.class);
++                intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
++                intent.putExtra("hostname", targetAddr.address);
++                intent.putExtra("port", targetAddr.port);
++                intent.putExtra("pin", payload.pin);
++                intent.putExtra("passphrase", payload.passphrase);
++                startActivity(intent);
++            }
++        });
++    }
++
+     private void startAddThread() {
+         addThread = new Thread() {
+             @Override
+@@ -228,7 +320,14 @@ public class AddComputerManually extends AppCompatActivity {
+                 while (!isInterrupted()) {
+                     try {
+                         String computer = computersToAdd.take();
+-                        doAddPc(computer);
++                        if ("__REMOTEDESK_QR__".equals(computer)) {
++                            RemoteDeskQrParser.QrPayload payload = qrPayloadsToAdd.poll();
++                            if (payload != null) {
++                                doAddRemoteDeskQr(payload);
++                            }
++                        } else {
++                            doAddPc(computer);
++                        }
+                     } catch (InterruptedException e) {
+                         return;
+                     }
+@@ -355,10 +454,46 @@ public class AddComputerManually extends AppCompatActivity {
+             }
+         });
+ 
++        View scanQrButton = findViewById(R.id.scanQrButton);
++        if (scanQrButton != null) {
++            scanQrButton.setOnClickListener(view -> {
++                ScanOptions options = new ScanOptions();
++                options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
++                options.setPrompt("请扫描电脑端 RemoteDesk 二维码");
++                options.setBeepEnabled(false);
++                options.setOrientationLocked(false);
++                qrScanLauncher.launch(options);
++            });
++        }
++
+         // Bind to the ComputerManager service
+         bindService(new Intent(AddComputerManually.this,
+                     ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
+ 
++        // 优先处理 RemoteDesk 二维码 Deep Link（remotedesk://add?...）
++        if (Intent.ACTION_VIEW.equals(action) && RemoteDeskQrParser.isRemoteDeskAddUri(data)) {
++            RemoteDeskQrParser.QrPayload qrPayload = RemoteDeskQrParser.parse(data);
++            if (qrPayload != null) {
++                String displayName = !qrPayload.name.isEmpty() ? qrPayload.name :
++                        (qrPayload.lanAddress != null ? qrPayload.lanAddress.toString() : qrPayload.wanAddress.toString());
++                AlertDialog.Builder builder = new AlertDialog.Builder(this);
++                builder.setTitle(R.string.pair_pc_confirm_title);
++                builder.setMessage("确认添加并配对电脑「" + displayName + "」？");
++                builder.setPositiveButton(getString(R.string.proceed), (dialog, which) -> {
++                    dialog.dismiss();
++                    enqueueRemoteDeskQr(qrPayload);
++                });
++                builder.setNegativeButton(getString(R.string.cancel), (dialog, which) -> {
++                    dialog.dismiss();
++                    finish();
++                });
++                builder.show();
++            } else {
++                Toast.makeText(this, "无效的 RemoteDesk 配对链接", Toast.LENGTH_LONG).show();
++            }
++            return;
++        }
++
+ 
+         // Check if we have been called from deep link
+         if (data == null || server == null || query == null) {
+diff --git a/app/src/main/java/com/limelight/remotedesk/RemoteDeskAddressPicker.java b/app/src/main/java/com/limelight/remotedesk/RemoteDeskAddressPicker.java
+new file mode 100644
+index 0000000..32e13c3
+--- /dev/null
++++ b/app/src/main/java/com/limelight/remotedesk/RemoteDeskAddressPicker.java
+@@ -0,0 +1,178 @@
++package com.limelight.remotedesk;
++
++import android.content.Context;
++import android.net.ConnectivityManager;
++import android.net.Network;
++import android.net.NetworkCapabilities;
++import android.os.Build;
++
++import com.limelight.LimeLog;
++import com.limelight.binding.crypto.AndroidCryptoProvider;
++import com.limelight.nvstream.http.ComputerDetails;
++import com.limelight.nvstream.http.NvHTTP;
++
++import java.security.cert.X509Certificate;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicInteger;
++
++/**
++ * RemoteDesk 自动选线器（移植自 iOS RDAddressPicker）：
++ * - 在家（Wi-Fi/以太网）时并行探测局域网和外网中转地址，局域网优先；
++ * - 在外（仅蜂窝移动网络）时直接跳过局域网私有地址，秒连外网中转。
++ */
++public final class RemoteDeskAddressPicker {
++    private static final long MAX_WAIT_MS = 4500L;
++    private static final long LAN_GRACE_AFTER_WAN_MS = 800L;
++
++    private RemoteDeskAddressPicker() {
++    }
++
++    public static boolean isOnLocalNetwork(Context context) {
++        if (context == null) {
++            return true;
++        }
++        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
++        if (cm == null) {
++            return true;
++        }
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++            Network active = cm.getActiveNetwork();
++            if (active == null) {
++                return false;
++            }
++            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
++            if (caps == null) {
++                return false;
++            }
++            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
++                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
++        }
++        return true;
++    }
++
++    public static boolean isPrivateAddress(String host) {
++        if (host == null || host.isEmpty()) {
++            return false;
++        }
++        String h = host.trim();
++        if (h.startsWith("[") && h.endsWith("]")) {
++            h = h.substring(1, h.length() - 1);
++        }
++        if (h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254.") || h.equals("127.0.0.1")) {
++            return true;
++        }
++        if (h.startsWith("172.")) {
++            String[] parts = h.split("\\.");
++            if (parts.length == 4) {
++                try {
++                    int second = Integer.parseInt(parts[1]);
++                    return second >= 16 && second <= 31;
++                } catch (NumberFormatException ignored) {
++                    return false;
++                }
++            }
++        }
++        return h.endsWith(".local");
++    }
++
++    /**
++     * 同步探测候选地址（必须在后台线程调用），最多耗时约 4.5 秒；全部不可达时返回 null。
++     */
++    public static ComputerDetails.AddressTuple pickAddress(
++            Context context,
++            List<ComputerDetails.AddressTuple> addresses,
++            X509Certificate serverCert,
++            String expectedUuid) {
++        if (addresses == null || addresses.isEmpty()) {
++            return null;
++        }
++
++        final boolean onLocal = isOnLocalNetwork(context);
++        List<ComputerDetails.AddressTuple> candidates = new ArrayList<>();
++        for (ComputerDetails.AddressTuple addr : addresses) {
++            if (addr == null || candidates.contains(addr)) {
++                continue;
++            }
++            if (!onLocal && isPrivateAddress(addr.address)) {
++                continue;
++            }
++            candidates.add(addr);
++        }
++        if (candidates.isEmpty()) {
++            // 若过滤后为空（例如仅有局域网地址），仍尝试原列表兜底
++            candidates.addAll(addresses);
++        }
++
++        final Object lock = new Object();
++        final ComputerDetails.AddressTuple[] bestLocal = new ComputerDetails.AddressTuple[1];
++        final ComputerDetails.AddressTuple[] firstOther = new ComputerDetails.AddressTuple[1];
++        final AtomicInteger pending = new AtomicInteger(candidates.size());
++        final AndroidCryptoProvider cryptoProvider = new AndroidCryptoProvider(context);
++
++        for (final ComputerDetails.AddressTuple addr : candidates) {
++            Thread probeThread = new Thread(() -> {
++                boolean ok = false;
++                try {
++                    NvHTTP http = new NvHTTP(addr, 0, null, serverCert, cryptoProvider);
++                    String serverInfo = http.getServerInfo(false);
++                    if (serverInfo != null && !serverInfo.isEmpty()) {
++                        if (expectedUuid == null || expectedUuid.isEmpty()) {
++                            ok = true;
++                        } else {
++                            String uuid = NvHTTP.getXmlString(serverInfo, "uniqueid", false);
++                            ok = expectedUuid.equalsIgnoreCase(uuid);
++                        }
++                    }
++                } catch (Exception e) {
++                    LimeLog.info("RemoteDesk probe failed for " + addr + ": " + e.getMessage());
++                }
++
++                synchronized (lock) {
++                    if (ok) {
++                        if (isPrivateAddress(addr.address)) {
++                            if (bestLocal[0] == null) {
++                                bestLocal[0] = addr;
++                            }
++                        } else if (firstOther[0] == null) {
++                            firstOther[0] = addr;
++                        }
++                    }
++                    pending.decrementAndGet();
++                    lock.notifyAll();
++                }
++            }, "RD-Probe-" + addr.address);
++            probeThread.start();
++        }
++
++        long startMs = System.currentTimeMillis();
++        long wanFoundAtMs = 0L;
++        synchronized (lock) {
++            while (System.currentTimeMillis() - startMs < MAX_WAIT_MS) {
++                if (bestLocal[0] != null || pending.get() <= 0) {
++                    break;
++                }
++                if (firstOther[0] != null) {
++                    if (!onLocal) {
++                        break;
++                    }
++                    if (wanFoundAtMs == 0L) {
++                        wanFoundAtMs = System.currentTimeMillis();
++                    }
++                    if (System.currentTimeMillis() - wanFoundAtMs >= LAN_GRACE_AFTER_WAN_MS) {
++                        break;
++                    }
++                }
++                try {
++                    lock.wait(100L);
++                } catch (InterruptedException e) {
++                    Thread.currentThread().interrupt();
++                    break;
++                }
++            }
++            ComputerDetails.AddressTuple chosen = bestLocal[0] != null ? bestLocal[0] : firstOther[0];
++            LimeLog.info("RemoteDesk address picked: " + (chosen != null ? chosen.toString() : "(none)"));
++            return chosen;
++        }
++    }
++}
+diff --git a/app/src/main/java/com/limelight/remotedesk/RemoteDeskQrParser.java b/app/src/main/java/com/limelight/remotedesk/RemoteDeskQrParser.java
+new file mode 100644
+index 0000000..a97af84
+--- /dev/null
++++ b/app/src/main/java/com/limelight/remotedesk/RemoteDeskQrParser.java
+@@ -0,0 +1,127 @@
++package com.limelight.remotedesk;
++
++import android.net.Uri;
++
++import com.limelight.nvstream.http.ComputerDetails;
++import com.limelight.nvstream.http.NvHTTP;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * 解析 RemoteDesk 电脑端生成的配对二维码：
++ * remotedesk://add?v=1&n=<电脑名>&p=<一次性OTP>&k=<Passphrase>&l=<局域网IP:端口>&w=<外网中转IP:端口>
++ */
++public final class RemoteDeskQrParser {
++    public static final String SCHEME = "remotedesk";
++    public static final String HOST_ADD = "add";
++
++    public static final class QrPayload {
++        public final String version;
++        public final String name;
++        public final String pin;
++        public final String passphrase;
++        public final ComputerDetails.AddressTuple lanAddress;
++        public final ComputerDetails.AddressTuple wanAddress;
++
++        public QrPayload(String version, String name, String pin, String passphrase,
++                         ComputerDetails.AddressTuple lanAddress,
++                         ComputerDetails.AddressTuple wanAddress) {
++            this.version = version;
++            this.name = name;
++            this.pin = pin;
++            this.passphrase = passphrase;
++            this.lanAddress = lanAddress;
++            this.wanAddress = wanAddress;
++        }
++
++        public List<ComputerDetails.AddressTuple> getCandidateAddresses() {
++            List<ComputerDetails.AddressTuple> list = new ArrayList<>();
++            if (lanAddress != null) {
++                list.add(lanAddress);
++            }
++            if (wanAddress != null && !wanAddress.equals(lanAddress)) {
++                list.add(wanAddress);
++            }
++            return list;
++        }
++
++        public boolean hasValidAddress() {
++            return lanAddress != null || wanAddress != null;
++        }
++    }
++
++    private RemoteDeskQrParser() {
++    }
++
++    public static boolean isRemoteDeskAddUri(Uri uri) {
++        if (uri == null) {
++            return false;
++        }
++        return SCHEME.equalsIgnoreCase(uri.getScheme())
++                && HOST_ADD.equalsIgnoreCase(uri.getHost());
++    }
++
++    public static QrPayload parse(String rawText) {
++        if (rawText == null || rawText.trim().isEmpty()) {
++            return null;
++        }
++        return parse(Uri.parse(rawText.trim()));
++    }
++
++    public static QrPayload parse(Uri uri) {
++        if (!isRemoteDeskAddUri(uri)) {
++            return null;
++        }
++
++        String version = safeTrim(uri.getQueryParameter("v"));
++        String name = safeTrim(uri.getQueryParameter("n"));
++        String pin = safeTrim(uri.getQueryParameter("p"));
++        String passphrase = safeTrim(uri.getQueryParameter("k"));
++        ComputerDetails.AddressTuple lan = parseAddressTuple(uri.getQueryParameter("l"));
++        ComputerDetails.AddressTuple wan = parseAddressTuple(uri.getQueryParameter("w"));
++
++        QrPayload payload = new QrPayload(
++                version.isEmpty() ? "1" : version,
++                name,
++                pin,
++                passphrase,
++                lan,
++                wan
++        );
++        return payload.hasValidAddress() ? payload : null;
++    }
++
++    /**
++     * 解析 "host:port" / "host" / "[ipv6]:port" 为 AddressTuple，无端口时默认使用 47989。
++     */
++    public static ComputerDetails.AddressTuple parseAddressTuple(String raw) {
++        if (raw == null) {
++            return null;
++        }
++        String trimmed = raw.trim();
++        if (trimmed.isEmpty()) {
++            return null;
++        }
++
++        Uri parsed = Uri.parse("http://" + trimmed);
++        String host = parsed.getHost();
++        int port = parsed.getPort();
++        if (host == null || host.isEmpty()) {
++            parsed = Uri.parse("http://[" + trimmed + "]");
++            host = parsed.getHost();
++            port = parsed.getPort();
++        }
++        if (host == null || host.isEmpty()) {
++            return null;
++        }
++        if (port <= 0) {
++            port = NvHTTP.DEFAULT_HTTP_PORT;
++        }
++        return new ComputerDetails.AddressTuple(host, port);
++    }
++
++    private static String safeTrim(String value) {
++        return value == null ? "" : value.trim();
++    }
++}
+diff --git a/app/src/main/jni/moonlight-core/simplejni.c b/app/src/main/jni/moonlight-core/simplejni.c
+index 5946c63..c407d4c 100644
+--- a/app/src/main/jni/moonlight-core/simplejni.c
++++ b/app/src/main/jni/moonlight-core/simplejni.c
+@@ -130,6 +130,25 @@ Java_com_limelight_nvstream_jni_MoonBridge_sendUtf8Text(JNIEnv *env, jclass claz
+     (*env)->ReleaseStringUTFChars(env, text, utf8Text);
+ }
+ 
++JNIEXPORT jint JNICALL
++Java_com_limelight_nvstream_jni_MoonBridge_sendDisplayResize(JNIEnv *env, jclass clazz, jint width, jint height) {
++    return LiSendDisplayResize((uint16_t)width, (uint16_t)height);
++}
++
++JNIEXPORT jint JNICALL
++Java_com_limelight_nvstream_jni_MoonBridge_sendPasteText(JNIEnv *env, jclass clazz, jstring text) {
++    if (text == NULL) {
++        return -1;
++    }
++    const char* utf8Text = (*env)->GetStringUTFChars(env, text, NULL);
++    if (utf8Text == NULL) {
++        return -1;
++    }
++    int ret = LiSendPasteText(utf8Text, (unsigned int)strlen(utf8Text));
++    (*env)->ReleaseStringUTFChars(env, text, utf8Text);
++    return ret;
++}
++
+ JNIEXPORT void JNICALL
+ Java_com_limelight_nvstream_jni_MoonBridge_stopConnection(JNIEnv *env, jclass clazz) {
+     LiStopConnection();
+diff --git a/app/src/main/res/layout/activity_add_computer_manually.xml b/app/src/main/res/layout/activity_add_computer_manually.xml
+index 2fedfd6..8dd340d 100755
+--- a/app/src/main/res/layout/activity_add_computer_manually.xml
++++ b/app/src/main/res/layout/activity_add_computer_manually.xml
+@@ -48,5 +48,14 @@
+         android:layout_alignParentEnd="true"
+         android:preferKeepClear="true"
+         android:text="@android:string/ok"/>
+-	
++
++    <Button
++        android:id="@+id/scanQrButton"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_below="@+id/hostTextView"
++        android:layout_marginTop="24dp"
++        android:preferKeepClear="true"
++        android:text="扫码添加电脑（RemoteDesk）"/>
++
+ </RelativeLayout>

@@ -1,0 +1,62 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'patches/moonlight-android.patch'
+      - 'patches/moonlight-common-c-android.patch'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout RemoteDesk repository
+        uses: actions/checkout@v4
+
+      - name: Clone Artemis (moonlight-android) at pinned commit
+        run: |
+          git clone https://github.com/ClassicOldSong/moonlight-android.git android-src
+          cd android-src
+          git checkout c5cf27f4dc822db0e863c4691e7a70c74bea977a
+          git submodule update --init --recursive
+
+      - name: Apply RemoteDesk Android patches
+        run: |
+          git -C android-src apply --ignore-space-change "$GITHUB_WORKSPACE/patches/moonlight-android.patch"
+          git -C android-src/app/src/main/jni/moonlight-core/moonlight-common-c apply --ignore-space-change "$GITHUB_WORKSPACE/patches/moonlight-common-c-android.patch"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required NDK (27.0.12077973)
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "ndk;27.0.12077973"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Build RemoteDesk Android APKs
+        working-directory: android-src
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleNonRoot_gameDebug --no-daemon
+
+      - name: Upload Android APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RemoteDesk-Android-APKs
+          path: android-src/app/build/outputs/apk/nonRoot_game/debug/*.apk
+          if-no-files-found: error

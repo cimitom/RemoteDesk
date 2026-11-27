@@ -1,0 +1,55 @@
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+index 2f0bcbe..c6f8078 100644
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -1691,6 +1691,33 @@ bool isControlDataInTransit(void) {
+     return ret;
+ }
+ 
++// RemoteDesk 扩展：请求 Apollo 宿主机在流中动态调整/旋转虚拟屏分辨率，无需断开会话（控制包 0x3003）
++int LiSendDisplayResize(uint16_t width, uint16_t height) {
++    uint8_t payload[4] = {
++        (uint8_t)(width & 0xFF), (uint8_t)(width >> 8),
++        (uint8_t)(height & 0xFF), (uint8_t)(height >> 8),
++    };
++
++    if (!IS_SUNSHINE()) {
++        return LI_ERR_UNSUPPORTED;
++    }
++
++    return sendMessageAndForget(0x3003, sizeof(payload), payload,
++                                CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
++// RemoteDesk 扩展：请求 Apollo 宿主机通过剪贴板+Ctrl+V 粘贴输入 UTF-8 文本，规避中文输入法乱码（控制包 0x3004）
++int LiSendPasteText(const char* utf8, unsigned int length) {
++    if (!IS_SUNSHINE()) {
++        return LI_ERR_UNSUPPORTED;
++    }
++    if (length == 0 || length > 4000) {
++        return -1;
++    }
++    return sendMessageAndForget(0x3004, (short)length, utf8,
++                                CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
+ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance) {
+     bool ret = false;
+ 
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 8ab72b7..3872ff0 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -565,6 +565,12 @@ const char* LiGetStageName(int stage);
+ // This function may only be called between LiStartConnection() and LiStopConnection().
+ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance);
+ 
++// RemoteDesk 扩展：流中动态调整/旋转 Apollo 虚拟屏分辨率（0x3003），成功返回 0
++int LiSendDisplayResize(uint16_t width, uint16_t height);
++
++// RemoteDesk 扩展：通过剪贴板粘贴输入 UTF-8 文本（0x3004），单次最多 4000 字节，成功返回 0
++int LiSendPasteText(const char* utf8, unsigned int length);
++
+ // This function sends a request to the server to execute the requested cmd id.
+ int LiSendExecServerCmd(uint8_t cmdId);
+ 
