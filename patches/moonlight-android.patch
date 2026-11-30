@@ -402,10 +402,10 @@ index bb9c995..7a7c0fa 100755
          if (data == null || server == null || query == null) {
 diff --git a/app/src/main/java/com/limelight/remotedesk/RemoteDeskAddressPicker.java b/app/src/main/java/com/limelight/remotedesk/RemoteDeskAddressPicker.java
 new file mode 100644
-index 0000000..32e13c3
+index 0000000..5e062d7
 --- /dev/null
 +++ b/app/src/main/java/com/limelight/remotedesk/RemoteDeskAddressPicker.java
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,196 @@
 +package com.limelight.remotedesk;
 +
 +import android.content.Context;
@@ -528,7 +528,7 @@ index 0000000..32e13c3
 +                        if (expectedUuid == null || expectedUuid.isEmpty()) {
 +                            ok = true;
 +                        } else {
-+                            String uuid = NvHTTP.getXmlString(serverInfo, "uniqueid", false);
++                            String uuid = extractXmlTag(serverInfo, "uniqueid");
 +                            ok = expectedUuid.equalsIgnoreCase(uuid);
 +                        }
 +                    }
@@ -582,6 +582,24 @@ index 0000000..32e13c3
 +            LimeLog.info("RemoteDesk address picked: " + (chosen != null ? chosen.toString() : "(none)"));
 +            return chosen;
 +        }
++    }
++
++    private static String extractXmlTag(String xml, String tag) {
++        if (xml == null || tag == null) {
++            return null;
++        }
++        String open = "<" + tag + ">";
++        String close = "</" + tag + ">";
++        int start = xml.indexOf(open);
++        if (start < 0) {
++            return null;
++        }
++        start += open.length();
++        int end = xml.indexOf(close, start);
++        if (end < 0) {
++            return null;
++        }
++        return xml.substring(start, end).trim();
 +    }
 +}
 diff --git a/app/src/main/java/com/limelight/remotedesk/RemoteDeskQrParser.java b/app/src/main/java/com/limelight/remotedesk/RemoteDeskQrParser.java
