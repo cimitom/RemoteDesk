@@ -1,0 +1,150 @@
+name: Release Windows + Android
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '发布版本号（如 v1.0.2-android.1）'
+        required: true
+        default: 'v1.0.2-android.1'
+      upstream_win_tag:
+        description: '同步的 Windows 安装包上游版本（xiaoguiwucan/RemoteDesk）'
+        required: true
+        default: 'v1.0.2'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      upstream_win_tag: ${{ steps.meta.outputs.upstream_win_tag }}
+    steps:
+      - name: Determine release metadata
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.release_tag }}"
+            UPSTREAM_TAG="${{ github.event.inputs.upstream_win_tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            UPSTREAM_TAG="v1.0.2"
+          fi
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "upstream_win_tag=$UPSTREAM_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout RemoteDesk repository
+        uses: actions/checkout@v4
+
+      - name: Clone Artemis (moonlight-android) at pinned commit
+        run: |
+          git clone https://github.com/ClassicOldSong/moonlight-android.git android-src
+          cd android-src
+          git checkout c5cf27f4dc822db0e863c4691e7a70c74bea977a
+          git submodule update --init --recursive
+
+      - name: Apply RemoteDesk Android patches
+        run: |
+          git -C android-src apply --ignore-space-change "$GITHUB_WORKSPACE/patches/moonlight-android.patch"
+          git -C android-src/app/src/main/jni/moonlight-core/moonlight-common-c apply --ignore-space-change "$GITHUB_WORKSPACE/patches/moonlight-common-c-android.patch"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Install required Android SDK & NDK (27.0.12077973)
+        run: |
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-cleanup: on-success
+
+      - name: Build Android APKs
+        working-directory: android-src
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleNonRoot_gameDebug --no-daemon
+
+      - name: Prepare renamed Android APKs
+        run: |
+          TAG="${{ steps.meta.outputs.release_tag }}"
+          VER="${TAG#v}"
+          mkdir -p release-apks
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            SRC=$(ls android-src/app/build/outputs/apk/nonRoot_game/debug/*${abi}*.apk 2>/dev/null | head -n 1 || true)
+            if [ -n "$SRC" ]; then
+              cp "$SRC" "release-apks/RemoteDesk-${VER}-android-${abi}.apk"
+            fi
+          done
+          ls -lh release-apks/
+
+      - name: Upload Android APKs to job artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apks
+          path: release-apks/*.apk
+          if-no-files-found: error
+
+  publish-release:
+    needs: build-android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: release-apks
+          path: release-assets
+
+      - name: Fetch Windows installer and Linux server script from upstream release
+        env:
+          UPSTREAM_TAG: ${{ needs.build-android.outputs.upstream_win_tag }}
+        run: |
+          mkdir -p release-assets
+          UP_VER="${UPSTREAM_TAG#v}"
+          BASE_URL="https://github.com/xiaoguiwucan/RemoteDesk/releases/download/${UPSTREAM_TAG}"
+          curl -fL "${BASE_URL}/RemoteDesk-${UP_VER}-windows-x64-setup.exe" \
+            -o "release-assets/RemoteDesk-${UP_VER}-windows-x64-setup.exe"
+          curl -fL "${BASE_URL}/RemoteDesk-${UP_VER}-server-linux.sh" \
+            -o "release-assets/RemoteDesk-${UP_VER}-server-linux.sh"
+          ls -lh release-assets/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.build-android.outputs.release_tag }}
+          UPSTREAM_TAG: ${{ needs.build-android.outputs.upstream_win_tag }}
+        run: |
+          VER="${TAG#v}"
+          UP_VER="${UPSTREAM_TAG#v}"
+          printf '%s\n' \
+            "## RemoteDesk ${TAG}（Windows + Android 一站式发布）" \
+            "" \
+            "### 下载说明" \
+            "| 文件 | 适用平台 | 说明 |" \
+            "|---|---|---|" \
+            "| \`RemoteDesk-${UP_VER}-windows-x64-setup.exe\` | Windows 10 / 11 (64位) | 电脑端安装包（已内置 Apollo 远程服务与虚拟屏驱动） |" \
+            "| \`RemoteDesk-${VER}-android-arm64-v8a.apk\` | **Android 主流手机（推荐）** | 基于 Artemis 适配 RemoteDesk：扫码添加、自动选线、横竖屏动态分辨率、中文粘贴输入 |" \
+            "| \`RemoteDesk-${VER}-android-armeabi-v7a.apk\` | Android 老旧 32 位机型 | 32 位 ARM 架构安装包 |" \
+            "| \`RemoteDesk-${UP_VER}-server-linux.sh\` | Linux 中转服务器 | 无公网 IP 时可选用（有公网 IPv4/IPv6 可直接端口映射直连，无需中转） |" \
+            > release-notes.md
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$REPO" --title "RemoteDesk ${TAG}" --notes-file release-notes.md
+            gh release upload "$TAG" --repo "$REPO" release-assets/* --clobber
+          else
+            gh release create "$TAG" --repo "$REPO" release-assets/* \
+              --title "RemoteDesk ${TAG}" \
+              --notes-file release-notes.md
+          fi
