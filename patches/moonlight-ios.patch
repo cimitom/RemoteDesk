@@ -13836,7 +13836,7 @@ index a72df63..9e6810c 100644
          }
      } else if (!prohibitedAddress) {
 -        callback(nil, @"Could not connect to host.\n\nIf you're hosting using GeForce Experience, make sure you've enabled the toggle on the SHIELD tab.\n\nIf you're hosting using Sunshine, ensure it is running properly. If you're using a non-default port, you will need to include that here.");
-+        callback(nil, @"连不上这台电脑。\n\n请确认电脑已开机、风哥远程正在运行，并且地址和端口填写正确。");
++        callback(nil, @"连不上这台电脑。\n\n请确认电脑已开机、咸鱼远程正在运行，并且地址和端口填写正确。");
      } else {
          callback(nil, prohibitedAddressMessage);
      }
@@ -19887,7 +19887,7 @@ index 0000000..5fc574e
 +    [self addSubview:_status];
 +
 +    _footnote = [self label:12 weight:UIFontWeightRegular alpha:0.4];
-+    _footnote.text = @"电脑上没有装“远程桌面电脑端”？也可以在电脑上打开风哥远程管理网页的“配对”页输入。";
++    _footnote.text = @"电脑上没有装“远程桌面电脑端”？也可以在电脑上打开咸鱼远程管理网页的“配对”页输入。";
 +    [self addSubview:_footnote];
 +
 +    _cancel = [self buttonWithTitle:@"取消" primary:NO action:@selector(cancelTapped)];

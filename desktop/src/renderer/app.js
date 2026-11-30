@@ -230,7 +230,7 @@ $('#btnLogin').addEventListener('click', async () => {
   if (ok) { $('#loginPass').value = ''; window.rd.status().then(renderStatus); }
 });
 
-// 忘了密码：用新的用户名和密码重设风哥远程管理账号（需要管理员确认，服务会重启几秒）
+// 忘了密码：用新的用户名和密码重设咸鱼远程管理账号（需要管理员确认，服务会重启几秒）
 $('#btnReset').addEventListener('click', async () => {
   const u = $('#loginUser').value.trim();
   const p = $('#loginPass').value;
@@ -239,7 +239,7 @@ $('#btnReset').addEventListener('click', async () => {
     $('#loginHint').textContent = '先在上面填好新的用户名和密码（密码至少 4 位），再点“重设”';
     return;
   }
-  if (!confirm('用上面填的用户名和密码重设风哥远程管理账号？会弹出管理员确认，远程服务会重启几秒。')) return;
+  if (!confirm('用上面填的用户名和密码重设咸鱼远程管理账号？会弹出管理员确认，远程服务会重启几秒。')) return;
   $('#loginHint').className = 'hint';
   $('#loginHint').textContent = '正在重设，请在弹出的管理员确认里点“是”…';
   const ok = await window.rd.resetLogin(u, p);
@@ -336,7 +336,7 @@ async function loadDevices() {
   const list = $('#deviceList');
   const clients = await window.rd.clients();
   if (clients === null) {
-    list.innerHTML = '<div class="card empty">需要先在“总览”页登录风哥远程管理账号</div>';
+    list.innerHTML = '<div class="card empty">需要先在“总览”页登录咸鱼远程管理账号</div>';
     return;
   }
   if (!clients.length) {
@@ -477,7 +477,7 @@ $('#btnPcName').addEventListener('click', async () => {
   if (name === settingsCache?.pcName) { toast('名字没有变化'); return; }
   toast('正在保存，远程服务会重启几秒…');
   const ok = await window.rd.setSettings({ pcName: name });
-  toast(ok ? `已改名为“${name}”，手机上刷新一下就能看到` : '保存失败：请先在“总览”页登录风哥远程管理账号');
+  toast(ok ? `已改名为“${name}”，手机上刷新一下就能看到` : '保存失败：请先在“总览”页登录咸鱼远程管理账号');
   loadSettings();
 });
 

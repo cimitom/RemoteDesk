@@ -18,7 +18,7 @@
     nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\apollo\uninstall-cleanup.ps1"'
     Pop $0
     ${if} ${FileExists} "$PROGRAMFILES64\Apollo\Uninstall.exe"
-      MessageBox MB_YESNO|MB_ICONQUESTION "同时卸载远程服务（风哥远程 / Apollo）吗？$\r$\n卸载后手机就连不上这台电脑了。" /SD IDYES IDNO skipApollo
+      MessageBox MB_YESNO|MB_ICONQUESTION "同时卸载远程服务（咸鱼远程 / Apollo）吗？$\r$\n卸载后手机就连不上这台电脑了。" /SD IDYES IDNO skipApollo
       DetailPrint "正在卸载远程服务…"
       ExecWait '"$PROGRAMFILES64\Apollo\Uninstall.exe" /S'
       skipApollo:

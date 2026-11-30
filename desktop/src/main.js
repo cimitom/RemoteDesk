@@ -22,7 +22,7 @@ const SETTINGS_FILE = path.join(SETTINGS_DIR, 'settings.json');
 // 随程序带的 frpc、转发器、守护脚本（打包后在安装目录的 resources 里，开发时在 desktop/resources）
 const RES_DIR = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'resources');
 
-// 风哥远程的端口：基础端口（手机连接用，sunshine.conf 里的 port，默认 47989），管理网页 = 基础端口 + 1
+// 咸鱼远程的端口：基础端口（手机连接用，sunshine.conf 里的 port，默认 47989），管理网页 = 基础端口 + 1
 function apolloBasePort() {
   return Number(readApolloConf().port || 47989);
 }
@@ -456,7 +456,7 @@ async function setRelayAutostart(on) {
   return s.relay_autostart === on;
 }
 
-// 电脑名称（手机上看到的名字）：风哥远程配置里的 sunshine_name；没设过就是 Windows 计算机名
+// 电脑名称（手机上看到的名字）：咸鱼远程配置里的 sunshine_name；没设过就是 Windows 计算机名
 const APOLLO_CONF = path.join(APOLLO_DIR, 'config', 'sunshine.conf');
 
 function readApolloConf() {
@@ -633,12 +633,12 @@ function registerIpc() {
     return { ok: true, ...ports, message: `全部配好了！手机在外面连接这台电脑的地址：${c.server}:${base}。下一步去“设备与配对”扫码添加手机。` };
   });
 
-  // 扫码添加手机：向风哥远程要一个 3 分钟有效的一次性配对码，和这台电脑的地址一起放进二维码
+  // 扫码添加手机：向咸鱼远程要一个 3 分钟有效的一次性配对码，和这台电脑的地址一起放进二维码
   ipcMain.handle('pair:qr', async () => {
     const passphrase = crypto.randomBytes(6).toString('hex');
     const r = await apollo('POST', '/api/otp', { passphrase, deviceName: '' });
     if (!(r.json && r.json.status && r.json.otp)) {
-      return { ok: false, message: r.status === 401 || !loadCreds() ? '需要先登录风哥远程管理账号（总览页）' : '风哥远程服务没有响应，稍后再试' };
+      return { ok: false, message: r.status === 401 || !loadCreds() ? '需要先登录咸鱼远程管理账号（总览页）' : '咸鱼远程服务没有响应，稍后再试' };
     }
     const conf = readApolloConf();
     const port = apolloBasePort();
@@ -794,7 +794,7 @@ async function selfShots(dir) {
     const img = await win.webContents.capturePage();
     fs.writeFileSync(path.join(dir, `${page}.png`), img.toPNG());
     if (page === 'devices' && process.argv.includes('--shot-qr')) {
-      // 自检：真的向风哥远程要一个一次性配对码生成二维码（3 分钟后自动失效）
+      // 自检：真的向咸鱼远程要一个一次性配对码生成二维码（3 分钟后自动失效）
       await win.webContents.executeJavaScript(`document.getElementById('btnQr').click()`);
       await wait(2500);
       win.webContents.invalidate();

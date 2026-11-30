@@ -145,7 +145,7 @@ function legacyServer() {
 }
 
 // 保存配置并启动：一次管理员确认里做完所有需要权限的事
-//   写 relay.json（收紧权限）→ 停掉旧版中转任务 → 改风哥远程端口组（需要时）→ 注册并启动开机任务
+//   写 relay.json（收紧权限）→ 停掉旧版中转任务 → 改咸鱼远程端口组（需要时）→ 注册并启动开机任务
 async function configure({ server, port, token, group, protocol, direct }) {
   server = String(server || '').trim();
   port = Number(port);
@@ -174,7 +174,7 @@ if (Get-ScheduledTask -TaskName ${psq(LEGACY_TASK)} -ErrorAction SilentlyContinu
   Get-CimInstance Win32_Process -Filter "Name='frpc.exe'" | Where-Object { $_.CommandLine -like '*frpc-remotedesk*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Get-Process remotedesk-quic-relay -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
-# 风哥远程的端口组（第几台电脑）
+# 咸鱼远程的端口组（第几台电脑）
 $conf = ${psq(APOLLO_CONF)}
 if (Test-Path $conf) {
   $lines = @(Get-Content $conf -Encoding UTF8)
